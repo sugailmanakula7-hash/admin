@@ -1,0 +1,56 @@
+version: "3.9"
+
+services:
+
+  # ── MongoDB ──────────────────────────────────────────────────────────────────
+  mongo:
+    image: mongo:7.0
+    container_name: sa_mongo
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    environment:
+      MONGO_INITDB_DATABASE: sentiment_db
+    networks: [sa_net]
+
+  # ── FastAPI Backend ───────────────────────────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: sa_backend
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      MONGODB_URL:   mongodb://mongo:27017
+      DATABASE_NAME: sentiment_db
+      SECRET_KEY:    change-me-in-production-min-32-chars!!
+      DEBUG:         "false"
+    depends_on: [mongo]
+    networks: [sa_net]
+    volumes:
+      # cache HuggingFace models between container restarts
+      - hf_cache:/root/.cache/huggingface
+
+  # ── React Frontend ────────────────────────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: sa_frontend
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on: [backend]
+    networks: [sa_net]
+
+volumes:
+  mongo_data:
+  hf_cache:
+
+networks:
+  sa_net:
+    driver: bridge
